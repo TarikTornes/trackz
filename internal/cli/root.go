@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -31,6 +33,9 @@ Run flags:
 Quote the command to use shell syntax: trackz "make && ./run > out.log"`
 
 func Execute() int {
+	// Ctrl-C cancels the context, so commands can stop cleanly instead of being killed mid-way.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	root := newRoot()
 	args := os.Args[1:]
 	var err error
@@ -38,7 +43,11 @@ func Execute() int {
 		err = run(root, args)
 	} else {
 		root.SetArgs(args)
-		err = root.Execute()
+		err = root.ExecuteContext(ctx)
+	}
+	if ctx.Err() != nil {
+		fmt.Fprintln(os.Stderr, "\ntrackz: interrupted")
+		return 130
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "trackz:", err)
@@ -69,7 +78,7 @@ func newRoot() *cobra.Command {
 			}
 		}
 	})
-	root.AddCommand(newTestCmd(), newTokenCmd(), &cobra.Command{
+	root.AddCommand(newSetupCmd(), newChannelsCmd(), newTestCmd(), newTokenCmd(), &cobra.Command{
 		Use:   "version",
 		Short: "Print the version",
 		Args:  cobra.NoArgs,
@@ -200,7 +209,7 @@ func resolve(channel string) (target, error) {
 func (t target) send(ctx context.Context, html string) error {
 	err := t.client.SendMessage(ctx, t.chatID, t.threadID, html)
 	if telegram.IsThreadNotFound(err) {
-		return fmt.Errorf("the topic of channel %q was deleted in Telegram, recreate it with: trackz setup channel %s", t.channel, t.channel)
+		return fmt.Errorf("the topic of channel %q was deleted in Telegram, recreate it with: trackz setup channel %s --recreate", t.channel, t.channel)
 	}
 	return err
 }

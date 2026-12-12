@@ -63,8 +63,66 @@ type User struct {
 	Username  string `json:"username"`
 }
 
+type Chat struct {
+	ID      int64  `json:"id"`
+	Type    string `json:"type"`
+	Title   string `json:"title"`
+	IsForum bool   `json:"is_forum"`
+}
+
+type ChatMember struct {
+	Status          string `json:"status"`
+	CanManageTopics bool   `json:"can_manage_topics"`
+}
+
+type Update struct {
+	UpdateID int64 `json:"update_id"`
+	Message  *struct {
+		Chat            Chat  `json:"chat"`
+		MigrateToChatID int64 `json:"migrate_to_chat_id"`
+	} `json:"message"`
+	MyChatMember *struct {
+		Chat          Chat       `json:"chat"`
+		NewChatMember ChatMember `json:"new_chat_member"`
+	} `json:"my_chat_member"`
+}
+
 func (c *Client) GetMe(ctx context.Context) (*User, error) {
 	return get[User](ctx, c, "getMe", struct{}{})
+}
+
+// GetUpdates long-polls for pollSeconds, which must stay below requestTimeout.
+func (c *Client) GetUpdates(ctx context.Context, offset int64, pollSeconds int) ([]Update, error) {
+	u, err := get[[]Update](ctx, c, "getUpdates", map[string]any{
+		"offset": offset, "timeout": pollSeconds, "allowed_updates": []string{"message", "my_chat_member"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return *u, nil
+}
+
+func (c *Client) GetChat(ctx context.Context, chatID int64) (*Chat, error) {
+	return get[Chat](ctx, c, "getChat", map[string]any{"chat_id": chatID})
+}
+
+func (c *Client) GetChatMember(ctx context.Context, chatID, userID int64) (*ChatMember, error) {
+	return get[ChatMember](ctx, c, "getChatMember", map[string]any{"chat_id": chatID, "user_id": userID})
+}
+
+// CreateForumTopic returns the new topic's message_thread_id.
+func (c *Client) CreateForumTopic(ctx context.Context, chatID int64, name string) (int64, error) {
+	t, err := get[struct {
+		ID int64 `json:"message_thread_id"`
+	}](ctx, c, "createForumTopic", map[string]any{"chat_id": chatID, "name": name})
+	if err != nil {
+		return 0, err
+	}
+	return t.ID, nil
+}
+
+func (c *Client) DeleteForumTopic(ctx context.Context, chatID, threadID int64) error {
+	return c.call(ctx, "deleteForumTopic", map[string]any{"chat_id": chatID, "message_thread_id": threadID}, nil)
 }
 
 // SendMessage sends HTML text; threadID 0 means the group's General topic.

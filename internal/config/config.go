@@ -20,6 +20,7 @@ type Channel struct {
 type Config struct {
 	BotUsername    string              `toml:"bot_username"`
 	GroupChatID    int64               `toml:"group_chat_id"`
+	GroupTitle     string              `toml:"group_title"`
 	DefaultChannel string              `toml:"default_channel"`
 	Channels       map[string]*Channel `toml:"channels"`
 }

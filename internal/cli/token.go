@@ -1,13 +1,10 @@
 package cli
 
 import (
-	"bufio"
-	"errors"
 	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/term"
 
 	"github.com/TarikTornes/trackz/internal/config"
 	"github.com/TarikTornes/trackz/internal/setup"
@@ -20,7 +17,7 @@ func newTokenCmd() *cobra.Command {
 		Short: "Store the bot token (prompted, or read from stdin)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			token, err := readSecret("Bot token from @BotFather: ")
+			token, err := setup.ReadSecret("Bot token from @BotFather: ")
 			if err != nil {
 				return err
 			}
@@ -47,20 +44,4 @@ func newTokenCmd() *cobra.Command {
 		},
 	})
 	return cmd
-}
-
-// readSecret prompts without echo on a terminal and reads one line otherwise (e.g. piped input; a missing newline is fine).
-func readSecret(prompt string) (string, error) {
-	fd := int(os.Stdin.Fd())
-	if !term.IsTerminal(fd) {
-		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-		if line == "" {
-			return "", errors.New("no token given on stdin")
-		}
-		return line, nil
-	}
-	fmt.Print(prompt)
-	b, err := term.ReadPassword(fd)
-	fmt.Println()
-	return string(b), err
 }

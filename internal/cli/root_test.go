@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TarikTornes/trackz/internal/telegram/telegramtest"
 )
@@ -90,6 +92,8 @@ func TestIsRun(t *testing.T) {
 		"test -c ml":            false,
 		"token set":             false,
 		"version":               false,
+		"setup channel ml":      false,
+		"channels rm ml":        false,
 		"ls -la":                true,
 		"-c ml make":            true,
 		"-d python train.py":    true,
@@ -126,9 +130,10 @@ func TestMain(m *testing.M) {
 }
 
 type env struct {
-	t    *testing.T
-	dir  string
-	fake *telegramtest.Server
+	t        *testing.T
+	dir      string
+	fake     *telegramtest.Server
+	extraEnv []string
 }
 
 func newEnv(t *testing.T) *env {
@@ -142,20 +147,32 @@ func (e *env) writeConfig(toml string) {
 	}
 }
 
-// run executes trackz and returns stdout, stderr and the exit code.
-func (e *env) run(stdin string, args ...string) (string, string, int) {
-	e.t.Helper()
-	cmd := exec.Command(binary, args...)
-	cmd.Env = []string{
+// command prepares trackz with the env's isolated paths; it is killed after 30s so a hanging
+// wizard cannot hang the suite.
+func (e *env) command(stdin string, args ...string) (cmd *exec.Cmd, stdout, stderr *bytes.Buffer) {
+	// The race detector cannot see the ordering through the child process; taking the fake's lock
+	// orders the test's earlier writes (Handle, its captured state) before the fake handles requests.
+	e.fake.Calls("")
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	e.t.Cleanup(cancel)
+	cmd = exec.CommandContext(ctx, binary, args...)
+	cmd.Env = append([]string{
 		"PATH=" + os.Getenv("PATH"),
 		"HOME=" + e.dir,
 		"TRACKZ_CONFIG=" + filepath.Join(e.dir, "config.toml"),
 		"XDG_DATA_HOME=" + filepath.Join(e.dir, "data"),
 		"TRACKZ_API_URL=" + e.fake.URL,
-	}
+	}, e.extraEnv...)
 	cmd.Stdin = strings.NewReader(stdin)
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	stdout, stderr = new(bytes.Buffer), new(bytes.Buffer)
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+	return cmd, stdout, stderr
+}
+
+// run executes trackz and returns stdout, stderr and the exit code.
+func (e *env) run(stdin string, args ...string) (string, string, int) {
+	e.t.Helper()
+	cmd, stdout, stderr := e.command(stdin, args...)
 	err := cmd.Run()
 	code := 0
 	if ee, ok := err.(*exec.ExitError); ok {
@@ -242,7 +259,7 @@ func TestE2EErrors(t *testing.T) {
 		{name: "unknown run flag", args: []string{"-x", "ls"}, wantErr: "unknown flag -x"},
 		{name: "run not implemented", config: testConfig, args: []string{"ls"}, wantErr: "not implemented"},
 		{
-			name: "topic deleted", config: testConfig, args: []string{"test"}, wantErr: "trackz setup channel training",
+			name: "topic deleted", config: testConfig, args: []string{"test"}, wantErr: "trackz setup channel training --recreate",
 			handle: func(string, map[string]any) (any, *telegramtest.Error) {
 				return nil, &telegramtest.Error{Code: 400, Description: "Bad Request: message thread not found"}
 			},

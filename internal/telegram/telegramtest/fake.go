@@ -91,6 +91,14 @@ func defaultResult(method string) any {
 		return map[string]any{"id": 1, "is_bot": true, "first_name": "trackz", "username": "trackz_test_bot"}
 	case "sendMessage":
 		return map[string]any{"message_id": 1}
+	case "getUpdates":
+		return []any{}
+	case "getChat":
+		return map[string]any{"id": -100, "type": "supergroup", "title": "trackz", "is_forum": true}
+	case "getChatMember":
+		return map[string]any{"status": "administrator", "can_manage_topics": true}
+	case "createForumTopic":
+		return map[string]any{"message_thread_id": 2, "name": "topic"}
 	default:
 		return true
 	}

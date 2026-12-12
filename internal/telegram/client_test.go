@@ -3,6 +3,7 @@ package telegram
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -257,5 +258,74 @@ func TestInvalidURLHidesToken(t *testing.T) {
 	_, err := newClient(t).GetMe(context.Background())
 	if err == nil || strings.Contains(err.Error(), "SECRET") {
 		t.Fatalf("err = %v, want error without token", err)
+	}
+}
+
+// respond makes the fake answer each method with a fixed result.
+func respond(fake *telegramtest.Server, results map[string]any) {
+	fake.Handle = func(method string, _ map[string]any) (any, *telegramtest.Error) { return results[method], nil }
+}
+
+func TestGroupMethods(t *testing.T) {
+	fake := telegramtest.New(t)
+	respond(fake, map[string]any{
+		"getUpdates": []any{
+			map[string]any{"update_id": 7, "my_chat_member": map[string]any{
+				"chat":            map[string]any{"id": -100555, "type": "supergroup", "title": "Lab", "is_forum": true},
+				"new_chat_member": map[string]any{"status": "administrator", "can_manage_topics": true},
+			}},
+			map[string]any{"update_id": 8, "message": map[string]any{
+				"chat": map[string]any{"id": -5, "type": "group"}, "migrate_to_chat_id": -100555,
+			}},
+		},
+		"getChat":          map[string]any{"id": -100555, "type": "supergroup", "title": "Lab", "is_forum": true},
+		"getChatMember":    map[string]any{"status": "administrator", "can_manage_topics": true},
+		"createForumTopic": map[string]any{"message_thread_id": 99, "name": "ml"},
+	})
+	c, ctx := newClient(t), context.Background()
+
+	updates, err := c.GetUpdates(ctx, 5, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updates) != 2 || updates[0].UpdateID != 7 || updates[0].MyChatMember == nil ||
+		updates[0].MyChatMember.Chat != (Chat{ID: -100555, Type: "supergroup", Title: "Lab", IsForum: true}) ||
+		updates[0].MyChatMember.NewChatMember != (ChatMember{Status: "administrator", CanManageTopics: true}) ||
+		updates[1].Message == nil || updates[1].Message.MigrateToChatID != -100555 || updates[1].MyChatMember != nil {
+		t.Fatalf("updates decoded wrong: %+v", updates)
+	}
+
+	chat, err := c.GetChat(ctx, -100555)
+	if err != nil || *chat != (Chat{ID: -100555, Type: "supergroup", Title: "Lab", IsForum: true}) {
+		t.Fatalf("GetChat = %+v, %v", chat, err)
+	}
+	m, err := c.GetChatMember(ctx, -100555, 1)
+	if err != nil || *m != (ChatMember{Status: "administrator", CanManageTopics: true}) {
+		t.Fatalf("GetChatMember = %+v, %v", m, err)
+	}
+	id, err := c.CreateForumTopic(ctx, -100555, "ml")
+	if err != nil || id != 99 {
+		t.Fatalf("CreateForumTopic = %d, %v", id, err)
+	}
+	if err := c.DeleteForumTopic(ctx, -100555, 99); err != nil {
+		t.Fatal(err)
+	}
+
+	wantParams := map[string]string{
+		"getUpdates":       `map[allowed_updates:[message my_chat_member] offset:5 timeout:10]`,
+		"getChat":          `map[chat_id:-100555]`,
+		"getChatMember":    `map[chat_id:-100555 user_id:1]`,
+		"createForumTopic": `map[chat_id:-100555 name:ml]`,
+		"deleteForumTopic": `map[chat_id:-100555 message_thread_id:99]`,
+	}
+	for method, want := range wantParams {
+		calls := fake.Calls(method)
+		if len(calls) != 1 {
+			t.Errorf("%s: %d calls, want 1", method, len(calls))
+			continue
+		}
+		if got := fmt.Sprint(calls[0].Params); got != want {
+			t.Errorf("%s params = %s, want %s", method, got, want)
+		}
 	}
 }
