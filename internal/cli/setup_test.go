@@ -128,9 +128,9 @@ func TestE2ESetup(t *testing.T) {
 
 	out := e.mustRun("", 0, `Group "Lab" · bot @trackz_test_bot`, "channels")
 	lines := strings.Split(out, "\n")
-	if strings.Join(strings.Fields(lines[0]), " ") != "CHANNEL DEFAULT MAX PARALLEL" ||
-		strings.Join(strings.Fields(lines[1]), " ") != "default 1" ||
-		strings.Join(strings.Fields(lines[2]), " ") != "ml ✓ 2" {
+	if strings.Join(strings.Fields(lines[0]), " ") != "CHANNEL DEFAULT MAX PARALLEL RUNNING QUEUED" ||
+		strings.Join(strings.Fields(lines[1]), " ") != "default 1 0 0" ||
+		strings.Join(strings.Fields(lines[2]), " ") != "ml ✓ 2 0 0" {
 		t.Fatalf("channels output:\n%s", out)
 	}
 

@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/TarikTornes/trackz/internal/config"
+	"github.com/TarikTornes/trackz/internal/jobs"
 	"github.com/TarikTornes/trackz/internal/setup"
 	"github.com/TarikTornes/trackz/internal/telegram"
 )
@@ -24,14 +25,28 @@ func newChannelsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			all, err := jobs.List()
+			if err != nil {
+				return err
+			}
+			running, queued := map[string]int{}, map[string]int{}
+			for _, j := range all {
+				switch j.State {
+				case jobs.Running:
+					running[j.Channel]++
+				case jobs.Queued:
+					queued[j.Channel]++
+				case jobs.Done, jobs.Failed, jobs.Cancelled, jobs.Lost:
+				}
+			}
 			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(w, "CHANNEL\tDEFAULT\tMAX PARALLEL")
+			fmt.Fprintln(w, "CHANNEL\tDEFAULT\tMAX PARALLEL\tRUNNING\tQUEUED")
 			for _, n := range slices.Sorted(maps.Keys(cfg.Channels)) {
 				def := ""
 				if n == cfg.DefaultChannel {
 					def = "✓"
 				}
-				fmt.Fprintf(w, "%s\t%s\t%d\n", n, def, cfg.Channels[n].MaxParallel)
+				fmt.Fprintf(w, "%s\t%s\t%d\t%d\t%d\n", n, def, cfg.Channels[n].MaxParallel, running[n], queued[n])
 			}
 			if err := w.Flush(); err != nil {
 				return err

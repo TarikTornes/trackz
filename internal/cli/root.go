@@ -38,12 +38,14 @@ func Execute() int {
 	defer stop()
 	root := newRoot()
 	args := os.Args[1:]
-	var err error
 	if isRun(root, args) {
-		err = run(root, args)
-	} else {
-		root.SetArgs(args)
-		err = root.ExecuteContext(ctx)
+		return runCommand(ctx, root, args)
+	}
+	root.SetArgs(args)
+	err := root.ExecuteContext(ctx)
+	var code exitCode
+	if errors.As(err, &code) {
+		return int(code)
 	}
 	if ctx.Err() != nil {
 		fmt.Fprintln(os.Stderr, "\ntrackz: interrupted")
@@ -78,12 +80,13 @@ func newRoot() *cobra.Command {
 			}
 		}
 	})
-	root.AddCommand(newSetupCmd(), newChannelsCmd(), newTestCmd(), newTokenCmd(), &cobra.Command{
-		Use:   "version",
-		Short: "Print the version",
-		Args:  cobra.NoArgs,
-		Run:   func(*cobra.Command, []string) { fmt.Println(version) },
-	})
+	root.AddCommand(newSetupCmd(), newChannelsCmd(), newQueueCmd(), newLogsCmd(), newCancelCmd(),
+		newWatchCmd(), newRunJobCmd(), newTestCmd(), newTokenCmd(), &cobra.Command{
+			Use:   "version",
+			Short: "Print the version",
+			Args:  cobra.NoArgs,
+			Run:   func(*cobra.Command, []string) { fmt.Println(version) },
+		})
 	return root
 }
 
@@ -168,26 +171,25 @@ func isExecutable(path string) bool {
 	return strings.ContainsRune(path, '/') && err == nil && fi.Mode().IsRegular() && fi.Mode()&0o111 != 0
 }
 
-func run(root *cobra.Command, args []string) error {
-	o, err := parseRun(args)
-	if err != nil {
-		return err
+// exitCode lets a command exit with a specific status without printing an error.
+type exitCode int
+
+func (c exitCode) Error() string { return fmt.Sprintf("exit status %d", int(c)) }
+
+func exitErr(code int) error {
+	if code == 0 {
+		return nil
 	}
-	if o.help {
-		return root.Help()
-	}
-	if _, err := resolve(o.channel); err != nil {
-		return err
-	}
-	return errors.New("running commands is not implemented yet")
+	return exitCode(code)
 }
 
 // target is a resolved channel that notifications can be sent to.
 type target struct {
-	channel  string
-	chatID   int64
-	threadID int64
-	client   *telegram.Client
+	channel     string
+	maxParallel int
+	chatID      int64
+	threadID    int64
+	client      *telegram.Client
 }
 
 func resolve(channel string) (target, error) {
@@ -203,7 +205,7 @@ func resolve(channel string) (target, error) {
 	if err != nil {
 		return target{}, err
 	}
-	return target{name, cfg.GroupChatID, ch.ThreadID, telegram.New(token)}, nil
+	return target{name, max(ch.MaxParallel, 1), cfg.GroupChatID, ch.ThreadID, telegram.New(token)}, nil
 }
 
 func (t target) send(ctx context.Context, html string) error {

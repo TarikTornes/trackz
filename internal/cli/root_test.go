@@ -162,6 +162,7 @@ func (e *env) command(stdin string, args ...string) (cmd *exec.Cmd, stdout, stde
 		"TRACKZ_CONFIG=" + filepath.Join(e.dir, "config.toml"),
 		"XDG_DATA_HOME=" + filepath.Join(e.dir, "data"),
 		"TRACKZ_API_URL=" + e.fake.URL,
+		"TRACKZ_STATE_DIR=" + filepath.Join(e.dir, "state"),
 	}, e.extraEnv...)
 	cmd.Stdin = strings.NewReader(stdin)
 	stdout, stderr = new(bytes.Buffer), new(bytes.Buffer)
@@ -257,7 +258,6 @@ func TestE2EErrors(t *testing.T) {
 		{name: "unknown subcommand channel", config: testConfig, args: []string{"test", "-c", "nope"}, wantErr: "trackz setup channel nope"},
 		{name: "not set up", args: []string{"test"}, wantErr: "trackz setup"},
 		{name: "unknown run flag", args: []string{"-x", "ls"}, wantErr: "unknown flag -x"},
-		{name: "run not implemented", config: testConfig, args: []string{"ls"}, wantErr: "not implemented"},
 		{
 			name: "topic deleted", config: testConfig, args: []string{"test"}, wantErr: "trackz setup channel training --recreate",
 			handle: func(string, map[string]any) (any, *telegramtest.Error) {

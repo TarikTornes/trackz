@@ -47,7 +47,7 @@ func (c *Config) Save() error {
 	if err := toml.NewEncoder(&b).Encode(c); err != nil {
 		return err
 	}
-	return writeAtomic(configPath(), []byte(b.String()), 0o644)
+	return WriteFile(configPath(), []byte(b.String()), 0o644)
 }
 
 // Channel resolves a channel by name; an empty name means the default channel.
@@ -104,7 +104,7 @@ func Token() (string, error) {
 }
 
 func SaveToken(token string) error {
-	return writeAtomic(TokenPath(), []byte(token+"\n"), 0o600)
+	return WriteFile(TokenPath(), []byte(token+"\n"), 0o600)
 }
 
 func RemoveToken() error {
@@ -143,7 +143,8 @@ func xdg(env, fallback string) string {
 	return filepath.Join(home, fallback)
 }
 
-func writeAtomic(path string, data []byte, perm os.FileMode) error {
+// WriteFile writes atomically (temp file + rename), so readers never see a partial file.
+func WriteFile(path string, data []byte, perm os.FileMode) error {
 	if p, err := filepath.EvalSymlinks(path); err == nil {
 		path = p // keep dotfile-manager symlinks intact
 	}
