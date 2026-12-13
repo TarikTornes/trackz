@@ -47,6 +47,8 @@ trackz -- watch -n 1 date                  # -- runs a program named like a subc
 
 Flags go before the command; everything after it belongs to the command. trackz exits with the command's exit code.
 
+The messages include the command line and, on failure, its last 20 output lines, so keep secrets out of both.
+
 Jobs in the same channel run one after another (`trackz setup channel ml_train --max-parallel 2` allows more); different channels run in parallel.
 
 ## Commands
@@ -57,12 +59,13 @@ Jobs in the same channel run one after another (`trackz setup channel ml_train -
 | `trackz queue [-c channel] [--clean]` | Running, queued and recent jobs |
 | `trackz logs <id> [-f]` | A job's output; `-f` follows it |
 | `trackz cancel <id>` | Stop a job (again to kill it right away) |
-| `trackz watch [-c channel] [-n name] <pid>` | Notify when an already running process exits |
+| `trackz watch [-c channel] [-n name] [-d] <pid>` | Notify when an already running process exits |
 | `trackz setup` | Set up the bot and group |
-| `trackz setup channel <name> [--max-parallel N] [--default]` | Create a channel or change its settings |
+| `trackz setup channel <name> [--max-parallel N] [--default] [--recreate]` | Create a channel or change its settings (`--recreate`: new topic if it was deleted) |
 | `trackz channels [rm <name>]` | List or remove channels |
 | `trackz test [-c channel]` | Send a test message |
 | `trackz token set \| rm` | Store or delete the bot token |
+| `trackz version` | Print the version |
 
 ## Files
 

@@ -287,3 +287,13 @@ func TestE2EErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestE2EVersion(t *testing.T) {
+	e := newEnv(t)
+	short, _, code := e.run("", "version")
+	long, _, code2 := e.run("", "--version")
+	v := strings.TrimSpace(short)
+	if code != 0 || code2 != 0 || v == "" || strings.HasPrefix(v, "v") || strings.TrimSpace(long) != "trackz version "+v {
+		t.Fatalf("version = %q, --version = %q; want the same version, without a leading v", short, long)
+	}
+}

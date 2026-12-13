@@ -1,0 +1,38 @@
+version: 2
+
+builds:
+  - env: [CGO_ENABLED=0] # static binaries: no libc needed on any Linux
+    goos: [darwin, linux]
+    goarch: [amd64, arm64]
+    flags: [-trimpath] # no CI runner paths in the binary
+    ldflags: -s -w -X github.com/TarikTornes/trackz/internal/cli.version={{ .Version }}
+
+archives:
+  - files: [README.md, LICENSE]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  filters:
+    exclude: ["^docs:", "^test:", "^ci:"]
+
+homebrew_casks:
+  - repository:
+      owner: TarikTornes
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    # Without the secret the GitHub Release is still published, just not the cask.
+    skip_upload: '{{ not (isEnvSet "HOMEBREW_TAP_GITHUB_TOKEN") }}'
+    homepage: https://github.com/TarikTornes/trackz
+    description: Telegram notifications for long-running commands
+    license: MIT
+    generate_completions_from_executable:
+      args: [completion]
+    hooks:
+      post:
+        # The binary isn't signed by Apple, so Gatekeeper would block it as downloaded from the internet.
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/trackz"]
+          end

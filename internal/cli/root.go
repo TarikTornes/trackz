@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"syscall"
 
@@ -18,6 +19,13 @@ import (
 
 // version is set at build time via -ldflags "-X github.com/TarikTornes/trackz/internal/cli.version=...".
 var version = "dev"
+
+func init() {
+	// Builds without ldflags (`go install …@v0.1.0`, `go build` in a checkout) get the version Go records.
+	if bi, ok := debug.ReadBuildInfo(); ok && version == "dev" && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		version = strings.TrimPrefix(bi.Main.Version, "v") // like the release builds: 0.1.0
+	}
+}
 
 const usage = `Run a command and get a Telegram notification when it starts and finishes.
 
