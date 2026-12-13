@@ -10,6 +10,9 @@ builds:
 archives:
   - files: [README.md, LICENSE]
 
+release:
+  replace_existing_artifacts: true # a failed release can simply be re-run
+
 checksum:
   name_template: checksums.txt
 
@@ -30,8 +33,9 @@ homebrew_casks:
     generate_completions_from_executable:
       args: [completion]
     hooks:
-      post:
+      pre:
         # The binary isn't signed by Apple, so Gatekeeper would block it as downloaded from the internet.
+        # Pre, not post: generating the completions already runs the binary.
         install_steps: |
           on_macos do
             run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/trackz"]
