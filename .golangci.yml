@@ -1,0 +1,16 @@
+version: "2"
+
+linters:
+  # The standard set (errcheck, govet, ineffassign, staticcheck, unused) plus:
+  enable:
+    - exhaustive # every switch on an enum (e.g. jobs.State) handles all values
+  exclusions:
+    presets:
+      - std-error-handling # unchecked Close, Remove, Fprint… are idiomatic
+    rules:
+      - path: _test\.go # cleanup in tests (Kill, Wait, Write) may fail silently
+        linters: [errcheck]
+
+formatters:
+  enable:
+    - gofmt
